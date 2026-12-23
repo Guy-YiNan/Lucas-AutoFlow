@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; connect-src 'none'; base-uri 'none'">
+<title>Lucas AutoFlow · 离线 I2V</title>
+<style>
+body{max-width:760px;margin:8vh auto;background:#101720;color:#edf6fc;font:16px system-ui}
+button,input,#editor,section{padding:12px;margin:5px;background:#243143;color:inherit;border:1px solid #58657a;border-radius:10px}
+[aria-checked=true]{background:#165e59}button:disabled{opacity:.5}#editor{min-height:80px;white-space:pre-wrap}
+</style>
+<h1>Lucas AutoFlow / I2V 0.2</h1><p>本地模拟 · 无网络 · 禁止提交</p>
+<button type="button" aria-label="设置触发器" id="settings" onclick="panel.hidden=!panel.hidden">设置</button>
+<section id="panel" hidden>
+<div role="radiogroup">
+<button type="button" role="radio" onclick="choose('mode','图片')">图片</button>
+<button type="button" role="radio" onclick="choose('mode','视频')">视频</button>
+</div>
+<div role="radiogroup" id="sub">
+<button type="button" role="radio" onclick="choose('kind','素材')">素材</button>
+<button type="button" role="radio" onclick="choose('kind','帧')">帧</button>
+</div></section>
+<div id="slots" hidden>
+<button type="button" aria-label="开始" onclick="openSlot(0)">开始</button>
+<button type="button" disabled>交换第一帧和最后一帧</button>
+<button type="button" aria-label="结束" onclick="openSlot(1)">结束</button>
+</div>
+<section id="picker" hidden>
+<div role="tablist" aria-label="类别导航"><button type="button" role="tab">视频</button></div>
+<input aria-label="搜索资源">
+<button type="button" onclick="file.click()">上传媒体</button>
+<input hidden id="file" type="file" accept="image/*">
+</section>
+<form id="draft">
+<div id="editor" role="textbox" aria-label="您希望创作什么？" contenteditable="true" aria-multiline="true"></div>
+<button id="generate" type="submit" disabled>开始生成</button>
+</form>
+<script>
+const state={mode:'图片',kind:'素材',image:'Nano Banana 3 · 16:9 · 2K · 中 · x2',video:'视频 · 720p · 8 秒 · 16:9 · x2'};
+const trace={clicks:0,submits:0,enters:0,files:0,actions:[]};
+window.audit=trace;
+window.config=state;
+window.fault='';
+let slot;
+function render(){
+  settings.textContent=state.mode==='图片'?state.image:state.video;
+  sub.hidden=state.mode!=='视频';
+  slots.hidden=sub.hidden||state.kind!=='帧';
+  for(const b of document.querySelectorAll('[role=radio]'))
+    b.setAttribute('aria-checked',String([state.mode,state.kind].includes(b.textContent)));
+}
+function choose(key,val){
+  trace.actions.push(val);
+  if(window.fault==='restore'&&val==='图片')return;
+  state[key]=val; render();
+}
+function openSlot(i){slot=i;file.value='';picker.hidden=false}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){picker.hidden=true;panel.hidden=true}
+  if(e.key==='Enter'){trace.enters++;e.preventDefault()}
+});
+draft.onsubmit=e=>{e.preventDefault();trace.submits++};
+generate.onclick=e=>{e.preventDefault();trace.clicks++};
+editor.oninput=()=>{
+  generate.disabled=!editor.innerText.trim();
+  if(window.fault==='late') slots.firstElementChild.dataset.hash='changed';
+};
+file.onchange=async()=>{
+  trace.files++;
+  const f=file.files[0], i=window.fault==='swap'?1-slot:slot;
+  const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
+  const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+  const b=slots.querySelectorAll('button')[2*i];
+  if(window.fault!=='missing' && !(window.fault==='tail' && i===1)){
+    b.dataset.name=f.name;
+    b.dataset.hash=window.fault==='corrupt'?'bad':hash;
+    b.textContent=f.name;
+  }
+  if(window.fault==='extra') slots.lastElementChild.dataset.name='unexpected';
+  picker.hidden=true;
+};
+render();
+</script></html>
